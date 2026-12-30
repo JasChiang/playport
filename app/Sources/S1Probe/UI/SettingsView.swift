@@ -60,11 +60,14 @@ struct SettingsView: View {
     @State private var scrollOffset: CGFloat = 0
 
     var body: some View {
-        HStack(alignment: .top, spacing: 22) {
-            sidebar.frame(width: 190)
-            content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        GeometryReader { bounds in
+            let compact = bounds.size.width < 720
+            HStack(alignment: .top, spacing: compact ? 12 : 22) {
+                sidebar.frame(width: compact ? 156 : 190)
+                content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .padding(.horizontal, compact ? 12 : 44).padding(.top, 12)
         }
-        .padding(.horizontal, 44).padding(.top, 12)
         // The height the shell offers, from the top: a sidebar a few points taller must
         // not push the shell's footer off its place.
         .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)

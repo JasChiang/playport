@@ -99,24 +99,11 @@ struct CloudConflictView: View {
         ZStack {
             // The design's own screen, not a scrim: the page and its footer do not show through.
             ZStack { PP.background; Color(hex: 0x1E2A3F).opacity(0.35) }.ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Which \(session.name) save do you want?").font(PP.display(24)).lineLimit(2)
-                Text("This phone and Steam Cloud both changed since the last sync. The one you don't pick is kept as a backup for 30 days.")
-                    .font(.system(size: 13)).foregroundStyle(PP.muted).lineSpacing(2).padding(.top, -6)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 14) {
-                    card(.phone, heading: "This phone", time: session.sides.phone.newest, line: phoneLine, button: .a)
-                    card(.steam, heading: "Steam Cloud", time: session.sides.steam.newest, line: steamLine, button: .x)
-                }
-                if let e = session.error {
-                    Text(e).font(.system(size: 12)).foregroundStyle(Color(hex: 0xFF9A6B))
-                }
+            ViewThatFits(in: .vertical) {
+                comparison.fixedSize(horizontal: false, vertical: true)
+                ScrollView { comparison }
             }
-            .padding(.horizontal, 24).padding(.vertical, 22)
-            .frame(width: 600)
-            .background(PP.surface, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(PP.line))
-            .padding(.bottom, 20)
+            .padding(.bottom, 40)
             VStack {
                 Spacer()
                 HStack {
@@ -131,6 +118,26 @@ struct CloudConflictView: View {
         }
         .foregroundStyle(PP.text)
         .accessibilityIdentifier("cloud-conflict")
+    }
+
+    private var comparison: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Which \(session.name) save do you want?").font(PP.display(24)).lineLimit(2)
+            Text("This phone and Steam Cloud both changed since the last sync. The one you don't pick is kept as a backup for 30 days.")
+                .font(.system(size: 13)).foregroundStyle(PP.muted).lineSpacing(2).padding(.top, -6)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 14) {
+                card(.phone, heading: "This phone", time: session.sides.phone.newest, line: phoneLine, button: .a)
+                card(.steam, heading: "Steam Cloud", time: session.sides.steam.newest, line: steamLine, button: .x)
+            }
+            if let e = session.error {
+                Text(e).font(.system(size: 12)).foregroundStyle(Color(hex: 0xFF9A6B))
+            }
+        }
+        .padding(.horizontal, 24).padding(.vertical, 22)
+        .frame(maxWidth: 600)
+        .background(PP.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(PP.line))
     }
 
     private var phoneLine: String {

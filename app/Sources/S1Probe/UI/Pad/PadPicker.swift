@@ -76,21 +76,28 @@ struct PadPickerPanel: View {
             Color(hex: 0x05070A).opacity(0.72).ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { session.press(.b) }
-            HStack(spacing: 0) {
-                VStack {
-                    Spacer()
-                    HStack(spacing: 18) {
-                        PadModalHint(button: .a, label: "Choose") { session.press(.a) }
-                        PadModalHint(button: .b, label: "Back") { session.press(.b) }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.leading, 36)
-                    .frame(height: 36)
+            GeometryReader { bounds in
+                let compact = bounds.size.width < 650
+                let layout = compact ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                layout {
+                    if !compact { hints }
+                    panel.frame(width: compact ? bounds.size.width : 410)
+                    if compact { hints.frame(height: 36) }
                 }
-                panel.frame(width: 410)
             }
         }
         .accessibilityIdentifier("pad-picker")
+    }
+
+    private var hints: some View {
+        HStack(spacing: 18) {
+            PadModalHint(button: .a, label: "Choose") { session.press(.a) }
+            PadModalHint(button: .b, label: "Back") { session.press(.b) }
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 20)
+        .frame(height: 36)
+        .frame(maxHeight: .infinity, alignment: .bottom)
     }
 
     private var panel: some View {
