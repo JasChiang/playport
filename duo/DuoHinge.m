@@ -21,7 +21,10 @@ static os_log_t duo_log_handle(void) {
     return h;
 }
 // Public, so sizes are readable in the device log (no user data is logged).
-#define DUO_LOG(fmt, ...) os_log(duo_log_handle(), "[duo] %{public}s", [[NSString stringWithFormat:fmt, ##__VA_ARGS__] UTF8String])
+#define DUO_LOG(fmt, ...) do { \
+    NSString *message = [NSString stringWithFormat:fmt, ##__VA_ARGS__]; \
+    os_log(duo_log_handle(), "[duo] %{public}s", message.UTF8String); \
+} while (0)
 
 static NSString *const kGameSurfaceClass = @"_TtC8Playport15GameSurfaceView";
 static NSString *const kControlsClass = @"_TtC8Playport17TouchControlsView";
