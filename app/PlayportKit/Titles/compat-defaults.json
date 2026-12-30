@@ -1,12 +1,44 @@
 {
   "titles": {
+    "app-578330": {
+      "settings": {"graphics": "dxmt", "graphicsOptions": "DUO_LEGO_CITY_BGRA=1"},
+      "reason": "DXMT can repair the invalid window format requested by LEGO City Undercover."
+    },
+    "app-3240220": {
+      "settings": {"frameLimit": 30},
+      "reason": "Madeira recommends 30 FPS for this game. You can change this in Graphics."
+    },
+    "app-271590": {
+      "settings": {"frameLimit": 40},
+      "reason": "Madeira recommends 40 FPS for this game. You can change this in Graphics."
+    },
+    "app-2420110": {
+      "settings": {"frameLimit": 30},
+      "reason": "Madeira recommends 30 FPS for this game. You can change this in Graphics."
+    },
+    "app-1895880": {
+      "settings": {"frameLimit": 30},
+      "reason": "Madeira recommends 30 FPS for this game. You can change this in Graphics."
+    },
+    "app-2215430": {
+      "settings": {"screen": "720", "aspect": "16:9"},
+      "reason": "Madeira recommends 720p in 16:9 for this game. You can change this in Graphics."
+    },
+    "app-1593500": {
+      "settings": {"screen": "1080", "aspect": "16:9"},
+      "reason": "Madeira recommends 1080p in 16:9 for this game. You can change this in Graphics."
+    },
+    "app-42700": {
+      "settings": {"screen": "720", "aspect": "16:9"},
+      "reason": "Madeira recommends 720p in 16:9 for this game. You can change this in Graphics."
+    },
     "app-15100": {
       "controls": "keyboardMouse",
       "reason": "This game takes no controller on PC without a third-party fix (its Options list only keyboard layouts), so its on-screen controls start as a keyboard and mouse."
     },
     "app-1174180": {
-      "settings": {"graphics": "vulkan"},
-      "reason": "This game draws through Vulkan or Direct3D 12, which only the Vulkan layer runs, so it keeps Vulkan even when Settings chooses DXMT for every game."
+      "settings": {"graphics": "vulkan", "screen": "720"},
+      "reason": "Madeira recommends 720 rows. This game draws through Vulkan or Direct3D 12, which only the Vulkan layer runs, so it keeps Vulkan even when Settings chooses DXMT for every game."
     },
     "bnet-wow": {
       "settings": {"runtime": "env.FEX_HOSTFEATURES=disableafp,disableavx"},

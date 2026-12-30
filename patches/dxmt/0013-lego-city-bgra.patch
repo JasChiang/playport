@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Duo local build <duo@localhost>
+Date: Wed, 30 Dec 2026 15:15:41 +0800
+Subject: [PATCH] d3d11: correct LEGO City window format before creating the
+ chain
+
+Independent targeted implementation based on the diagnosis by thebcd69 and PGSCOM in Madeira #757. Only the affected format and game opt in.
+
+Class: upstream-bug
+Evidence: https://github.com/willfaust/Madeira/pull/757
+Offered-upstream: no
+---
+ src/d3d11/d3d11_swapchain.cpp | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/src/d3d11/d3d11_swapchain.cpp b/src/d3d11/d3d11_swapchain.cpp
+index a94d87c..d4343b4 100644
+--- a/src/d3d11/d3d11_swapchain.cpp
++++ b/src/d3d11/d3d11_swapchain.cpp
+@@ -1198,6 +1198,15 @@ CreateSwapChain(
+       pDesc->BufferCount != 1) {
+     WARN("CreateSwapChain: unsupported swap effect ", pDesc->SwapEffect, " with backbuffer size ", pDesc->BufferCount);
+   }
++  // LEGO City Undercover sometimes supplies this invalid format. Restrict
++  // the workaround to its profile and leave the caller's descriptor intact.
++  DXGI_SWAP_CHAIN_DESC1 corrected;
++  if (static_cast<unsigned>(pDesc->Format) == 0x81460001u &&
++      env::getEnvVar("DUO_LEGO_CITY_BGRA") == "1") {
++    corrected = *pDesc;
++    corrected.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
++    pDesc = &corrected;
++  }
+   if (env::getEnvVar("DXMT_METALFX_SPATIAL_SWAPCHAIN") == "1") {
+     if (pDevice->GetMTLDevice().supportsFXSpatialScaler()) {
+       *ppSwapChain = new MTLD3D11SwapChain<true>(

@@ -554,8 +554,8 @@ private struct StorageSettings: View {
 
 private struct AboutSettings: View {
     var body: some View {
-        SettingsNote(text: "Playport runs Windows games on this iPhone. It is built on willfaust/Madeira: "
-                     + "Wine, FEX-Emu and DXMT in one process.")
+        SettingsNote(text: "Duo · Personal build based on Playport by the Playport authors. "
+                     + "Built on Madeira by Will Faust and contributors, with Wine, FEX-Emu and DXMT.")
         SettingsInfoRow(id: "version", title: "Version", value: version)
         #if PLAYPORT_RELEASE
         SettingsInfoRow(id: "variant", title: "Build", value: "Release")
@@ -567,6 +567,10 @@ private struct AboutSettings: View {
                accessory: .chevron, hint: "Open") {
             AppNavigation.shared.openLicence(.list)
         }
+        SettingsNote(text: "Thanks to camhoc and the Madeira testers for game reports and runtime fixes, "
+                     + "allen (wenze-allen) for the movie playback fix, and thebcd69 (BCD) and PGSCOM "
+                     + "for the LEGO City graphics diagnosis. Audio uses FAudio by Ethan Lee and contributors.")
+        SettingsNote(text: "Source projects · github.com/playportdev/playport · github.com/willfaust/Madeira")
         SettingsNote(text: "\(BundledLicences.copyright). Playport is free software under the GNU GPL and comes "
                      + "with ABSOLUTELY NO WARRANTY.")
     }

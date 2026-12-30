@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Duo local build <duo@localhost>
+Date: Wed, 30 Dec 2026 15:15:41 +0800
+Subject: [PATCH] faudio: read ended tracks without dividing by zero
+
+Port of the Madeira 0.3.31 patch by camhoc. Also check the bank index, event instance, API errors and active sample rate.
+
+Class: upstream-bug
+Evidence: https://github.com/camhoc/wine/commit/4ec486a8f78b8f86c10a611867a9d7b7bd704731
+Offered-upstream: no
+---
+ libs/faudio/src/FACT.c          | 65 ++++++++++++++++++++++++++++++++-
+ libs/faudio/src/FACT_internal.c |  2 +
+ 2 files changed, 65 insertions(+), 2 deletions(-)
+
+diff --git a/libs/faudio/src/FACT.c b/libs/faudio/src/FACT.c
+index ae299fb..e26280c 100644
+--- a/libs/faudio/src/FACT.c
++++ b/libs/faudio/src/FACT.c
+@@ -2674,6 +2674,61 @@ uint32_t FACTCue_Pause(FACTCue *pCue, int32_t fPause)
+ 	return FAUDIO_OK;
+ }
+ 
++/* Madeira (2026-12-28), xact-ended-wave: what the track plays or, once that has ended, what it last played.
++ */
++static bool FACT_INTERNAL_GetTrackWaveProperties(
++	FACTCue *pCue,
++	const FACTTrackInstance *track,
++	FACTWaveInstanceProperties *pProperties
++) {
++	const FACTEvent *evt = track->waveEvt;
++	const char *wbName;
++	LinkedList *list;
++	uint16_t wave_index;
++	uint8_t wbIndex;
++
++	if (evt == NULL || (evt->wave.isComplex && track->waveEvtInst == NULL))
++	{
++		return false;
++	}
++	if (track->activeWave.wave != NULL)
++	{
++		return FACTWave_GetProperties(track->activeWave.wave, pProperties) == FAUDIO_OK &&
++			pProperties->properties.format.nSamplesPerSec != 0;
++	}
++	if (evt->wave.isComplex)
++	{
++		if (track->waveEvtInst->valuei >= evt->wave.complex.wave_count)
++		{
++			return false;
++		}
++		wbIndex = evt->wave.complex.wavebanks[track->waveEvtInst->valuei];
++		wave_index = evt->wave.complex.wave_indices[track->waveEvtInst->valuei];
++	}
++	else
++	{
++		wbIndex = evt->wave.simple.wavebank;
++		wave_index = evt->wave.simple.wave_index;
++	}
++
++	if (wbIndex >= pCue->parentBank->wavebankCount) return false;
++	wbName = pCue->parentBank->wavebankNames[wbIndex];
++	for (list = pCue->parentBank->parentEngine->wbList; list != NULL; list = list->next)
++	{
++		FACTWaveBank *wb = (FACTWaveBank*) list->entry;
++		if (FAudio_strcmp(wbName, wb->name) == 0)
++		{
++			if (wave_index >= wb->entryCount)
++			{
++				return false;
++			}
++			return FACTWaveBank_GetWaveProperties(wb, wave_index, &pProperties->properties) == FAUDIO_OK &&
++				pProperties->properties.format.nSamplesPerSec != 0;
++		}
++	}
++	return false;
++}
++
+ uint32_t FACTCue_GetProperties(
+ 	FACTCue *pCue,
+ 	FACTCueInstanceProperties **ppProperties
+@@ -2756,8 +2811,14 @@ uint32_t FACTCue_GetProperties(
+ 			FACTTrackProperties *track_props = &sndProps->arrTrackProperties[i];
+ 			FACTTrackInstance *track = &pCue->playingSound->tracks[i];
+ 
+-			FAudio_assert(track->activeWave.wave);
+-			FACTWave_GetProperties(track->activeWave.wave, &waveProps);
++			/* Madeira (2026-12-28), xact-ended-wave: a track whose wave has ended has no active wave while
++			 * the rest of the sound still plays. waveProps was then never filled in, and its sample rate of 0
++			 * stopped the game (Resident Evil 4, 2005). */
++			if (!FACT_INTERNAL_GetTrackWaveProperties(pCue, track, &waveProps))
++			{
++				/* Its wave bank is gone or it plays no wave: everything stays 0. */
++				continue;
++			}
+ 
+ 			track_props->duration = (waveProps.properties.durationInSamples * 1000)
+ 				/ waveProps.properties.format.nSamplesPerSec;
+diff --git a/libs/faudio/src/FACT_internal.c b/libs/faudio/src/FACT_internal.c
+index 7bb012c..4ba3c6c 100644
+--- a/libs/faudio/src/FACT_internal.c
++++ b/libs/faudio/src/FACT_internal.c
+@@ -706,6 +706,8 @@ void create_sound(FACTCue *cue)
+ 
+ 			track->evtVolume = 0.0f;
+ 			track->evtPitch = 0.0f;
++			track->waveEvt = NULL; /* Madeira, xact-ended-wave: a track may play no wave */
++			track->waveEvtInst = NULL;
+ 
+ 			track->activeWave.wave = NULL;
+ 			track->activeWave.baseVolume = 0.0f;

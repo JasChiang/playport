@@ -11,3 +11,4 @@
 0010-d3d11-share-textures-within-the-process.patch
 0011-dxmt-the-app-s-memory-plan-for-the-video-budget-sign.patch
 0012-dxmt-optionally-place-large-shared-buffers-in-their-.patch
+0013-lego-city-bgra.patch
