@@ -3,22 +3,11 @@
 // DuoHinge: an iPhone Duo (foldable) layout for Playport, injected into the
 // official IPA (LC_LOAD_DYLIB) instead of rebuilding Playport.
 //
-// Playport draws the game aspect-fit over the whole window and pins its touch
-// controls to the window's corners. On the Duo's three screen shapes that leaves
-// the picture centred under the controls, so DuoHinge moves the game's picture
-// (GameSurfaceView's frame) to a rectangle chosen per screen shape, and keeps the
-// controls (TouchControlsView) over the whole window:
-//   upright (inner 669x951; folded like a laptop or flat): the picture's bottom on
-//     the hinge line; the shoulder row (LT/LB/RT/RB/View/Menu) in the strip above
-//     it, the sticks and face buttons on the lower half.
-//   sideways (inner 951x669, cover 678x466): the picture full width at the top;
-//     the sticks and face buttons mostly on the band below it.
-// The inner screen turns with the phone (iOS refuses programmatic rotation there);
-// the layout follows the window's shape live, during a game.
-//
-// Targets Playport v0.5.0 (class names and layout read from tag v0.5.0 of this repository).
+// Upright, the touch controls occupy their own lower panel. Sideways, controls
+// overlay the window. The geometry follows the current window, not launch size.
 // Logs go to the system log with the prefix "[duo]".
 
+#import "DuoLayout.h"
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -53,9 +42,7 @@ static BOOL duo_disabled(void) {
 // (hysteresis, so holding it near the edge does not flip the layout back and forth).
 static BOOL gFolded = NO;
 static void duo_update_folded(void) {
-    if (gHingeStatus != 2) { gFolded = NO; return; }
-    if (gHingeAngle > 0 && gHingeAngle <= 145) gFolded = YES;
-    else if (gHingeAngle >= 160) gFolded = NO;
+    gFolded = duo_fold_state(gFolded, gHingeStatus == 2, gHingeAngle);
 }
 
 /// The inner screen of the Duo (951x669 points either way); the cover is 678x466.
@@ -97,46 +84,20 @@ static CGFloat duo_aspect(UIView *surface) {
     return 16.0 / 9.0;
 }
 
-/// Where the game's picture goes, in its superview (which fills the window).
-///   Upright, inner screen (folded like a laptop, or flat): the upper half, the picture
-///     centred in it; every control on the lower half, below the hinge.
-///   Upright, cover screen: the picture full width at the top, every control below it.
-///   Sideways: the picture full width at the top, the controls over the whole window
-///     (the sticks and face buttons mostly on the band below the picture).
-static CGRect duo_game_rect(UIView *surface) {
+static CGRect duo_panel(UIView *surface, BOOL controls) {
     CGRect b = surface.superview ? surface.superview.bounds : surface.window.bounds;
-    CGFloat W = b.size.width, H = b.size.height, a = duo_aspect(surface);
-    CGFloat gh = round(W / a);
-    if (H > W) {
-        if (!duo_is_inner(surface.window)) {
-            // Cover screen upright: below the camera at the top, full width.
-            CGFloat y = surface.window ? duo_window_raw_insets(surface.window).top : 0;
-            if (y + gh <= floor(H / 2.0)) return CGRectMake(0, y, W, gh);
-        }
-        CGFloat top = duo_is_inner(surface.window) ? floor(H / 2.0) : MIN(gh, floor(H / 2.0));
-        if (gh <= top) return CGRectMake(0, floor((top - gh) / 2.0), W, gh);
-        CGFloat gw = round(top * a);
-        return CGRectMake(round((W - gw) / 2.0), 0, gw, top);
-    }
-    if (gh <= H) return CGRectMake(0, 0, W, gh);
-    CGFloat gw = round(H * a);
-    return CGRectMake(round((W - gw) / 2.0), 0, gw, H);
-}
-
-/// Where the controls go, in the game surface's superview.
-static CGRect duo_controls_rect(UIView *surface) {
-    CGRect b = surface.superview ? surface.superview.bounds : surface.window.bounds;
-    CGFloat W = b.size.width, H = b.size.height;
-    if (H > W) {
-        CGFloat top = duo_is_inner(surface.window) ? floor(H / 2.0) : CGRectGetMaxY(duo_game_rect(surface));
-        return CGRectMake(0, top, W, H - top);
-    }
-    return b;
+    UIWindow *window = surface.window;
+    UIEdgeInsets safe = window ? duo_window_raw_insets(window) : UIEdgeInsetsZero;
+    DuoLayout layout = duo_layout(b.size.width, b.size.height, duo_aspect(surface),
+                                  duo_is_inner(window), gFolded, safe.top,
+                                  MAX(safe.left, safe.right), safe.bottom);
+    DuoBox box = controls ? layout.controls : layout.picture;
+    return CGRectMake(b.origin.x + box.x, b.origin.y + box.y, box.width, box.height);
 }
 
 static void duo_place_surface(UIView *surface) {
     if (!surface || gApplying || !duo_split()) return;
-    CGRect want = duo_game_rect(surface);
+    CGRect want = duo_panel(surface, NO);
     if (CGRectEqualToRect(surface.frame, want)) return;
     gApplying = YES;
     duo_super_setFrame(surface, want);
@@ -209,6 +170,7 @@ static void duo_surface_didMoveToWindow(UIView *self, SEL _cmd) {
     ((void (*)(id, SEL))sOrigSurfaceDidMoveToWindow)(self, _cmd);   // asks for landscape
     if (self.window) {
         gSurface = self;
+        if (!duo_disabled()) self.clipsToBounds = NO;
         duo_fix_all_margins();
         DUO_LOG(@"game surface in window %@ frame=%@", NSStringFromCGRect(self.window.bounds), NSStringFromCGRect(self.frame));
         if (duo_split()) duo_apply(@"surface shown");
@@ -250,7 +212,7 @@ static void duo_surface_layoutSubviews(UIView *self, SEL _cmd) {
     duo_place_surface(self);   // the swap chain's aspect may have changed
     UIView *controls = duo_controls(self);
     if (!controls || !self.superview) return;
-    CGRect whole = [self convertRect:duo_controls_rect(self) fromView:self.superview];
+    CGRect whole = [self convertRect:duo_panel(self, YES) fromView:self.superview];
     if (!CGRectEqualToRect(controls.frame, whole)) {
         controls.frame = whole;
         DUO_LOG(@"layout: game %@, controls %@ (window %@)", NSStringFromCGRect(self.frame),
@@ -260,9 +222,10 @@ static void duo_surface_layoutSubviews(UIView *self, SEL _cmd) {
 
 /// Lets hit-testing reach the controls below the view's own bounds.
 static BOOL duo_surface_pointInside(UIView *self, SEL _cmd, CGPoint p, UIEvent *event) {
-    if (duo_split()) {
+    if (duo_split() && self == gSurface) {
         UIView *controls = duo_controls(self);
-        if (controls && CGRectContainsPoint(controls.frame, p)) return YES;
+        if (controls && !controls.hidden && controls.userInteractionEnabled && controls.alpha > 0.01 &&
+            CGRectContainsPoint(controls.frame, p)) return YES;
     }
     struct objc_super s = {self, [UIView class]};
     return ((BOOL (*)(struct objc_super *, SEL, CGPoint, UIEvent *))objc_msgSendSuper)(&s, _cmd, p, event);
@@ -320,8 +283,8 @@ static void duo_fix_margins(UIWindow *w) {
     // phone) go on the upper screen only, a 669x475 landscape-like page; the lower one is the
     // base, holding only the footer of button hints (it ignores the bottom safe area).
     CGSize sz = w.bounds.size;
-    if (gFolded && sz.height > sz.width && gSurface.window != w)
-        want.bottom = MAX(0, sz.height - floor(sz.height / 2.0) - sys.bottom);
+    if (gFolded && duo_is_inner(w) && sz.height > sz.width && gSurface.window != w)
+        want.bottom = MAX(0, sz.height - floor(sz.height / 2.0) + 12 - sys.bottom);
     if (UIEdgeInsetsEqualToEdgeInsets(add, want)) return;
     root.additionalSafeAreaInsets = want;
     DUO_LOG(@"page insets: system=%@ added=%@", NSStringFromUIEdgeInsets(sys), NSStringFromUIEdgeInsets(want));
@@ -364,6 +327,7 @@ static CGFloat duo_page_scale(UIWindow *w) {
 }
 static void duo_place_root(UIView *v) {
     UIWindow *w = v.window;
+    if (w.bounds.size.width < 2 || w.bounds.size.height < 2) return;
     if (!v || !w || gApplying || v != w.rootViewController.viewIfLoaded || object_getClass(v) != sRootViewClass) return;
     CGFloat sc = duo_page_scale(w);
     CGSize W = w.bounds.size;
@@ -424,6 +388,7 @@ static IMP sOrigWindowSafeAreaChanged;
 static void duo_window_safeAreaInsetsDidChange(UIWindow *self, SEL _cmd) {
     ((void (*)(id, SEL))sOrigWindowSafeAreaChanged)(self, _cmd);
     duo_fix_margins(self);
+    if (self == gSurface.window) [gSurface setNeedsLayout];
 }
 
 #pragma mark - hinge
@@ -440,7 +405,11 @@ static void duo_hinge_update(NSInteger status, double angle) {
 }
 
 static void duo_attach_hinge(UIWindow *window) {
-    if (!window || [gHingedWindows containsObject:window]) return;
+    if (!window || !duo_is_app_window(window)) return;
+    if ([gHingedWindows containsObject:window]) {
+        duo_fix_margins(window);
+        return;
+    }
     if (@available(iOS 27.1, *)) {
         Class cls = NSClassFromString(@"UIHingeInteraction");
         if (!cls) { DUO_LOG(@"UIHingeInteraction not available"); return; }

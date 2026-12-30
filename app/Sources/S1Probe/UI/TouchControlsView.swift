@@ -420,7 +420,7 @@ final class TouchControlsView: UIView {
     /// A side-bar tool or the trackpad switch was pressed: what a finger does now (PlayportKit PointerHint).
     func showHint(_ text: String) { hint.show(text, seconds: 3) }
 
-    /// Where the game's picture is in this view (the same as in GameSurfaceView: it fills it).
+    /// Game picture in the coordinate space of the finger handling the input.
     var picture: CGRect { gamePicture }
 
     private func id(_ t: UITouch) -> Int {
@@ -711,8 +711,11 @@ extension UIView {
                             bottom: max(own.bottom, w.bottom), right: max(own.right, w.right))
     }
 
-    /// Where the game's picture is (GameSurfaceView.picture): this view fills the game view.
-    var gamePicture: CGRect { (superview as? GameSurfaceView)?.picture ?? bounds }
+    /// The controls can sit below the surface on a folded screen.
+    var gamePicture: CGRect {
+        guard let surface = superview as? GameSurfaceView else { return bounds }
+        return convert(surface.picture, from: surface)
+    }
 }
 
 private extension CGRect {

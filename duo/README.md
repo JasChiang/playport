@@ -10,11 +10,12 @@ with an unchanged release.
 
 | Posture | Game | Touch controls |
 | --- | --- | --- |
-| Inner screen upright, folded like a laptop or flat | the upper half, full width | all of them below the hinge |
+| Inner screen upright, folded like a laptop or flat | aspect-fitted to the upper half | all of them below the hinge |
 | Inner screen sideways | full width at the top | over the whole screen, the sticks and face buttons mostly on the band below the picture |
-| Cover screen upright, during a game | full width at the top | all of them below the picture |
-| Cover screen sideways | full width at the top | over the picture, with the same margin on both sides (the camera takes one) |
+| Cover screen upright, during a game | below the camera, within the upper half | all of them below the picture |
+| Cover screen sideways | centred between symmetric camera margins | over the picture, with the same margin on both sides (the camera takes one) |
 
+- In laptop posture the game and controls each leave 12 points clear of the hinge. The library and settings also stop 12 points above the fold.
 - The layout follows the screen live during a game: fold, unfold, close or turn the phone and it
   changes. On the inner screen iOS turns the app with the phone; apps can't rotate it themselves.
   During a game the cover screen turns with the phone too; Playport's pages stay sideways there,
