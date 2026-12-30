@@ -804,10 +804,30 @@ public actor SteamService {
         var at: Date
     }
 
-    /// Brings the game's cloud files on Steam and on the phone together
-    /// (Cloud.plan), settling conflicts the player chose in `resolve`. What a
-    /// download or a choice replaces goes to `backups/<appid>/<time>/` first.
-    public func syncCloud(appID: UInt32, roots: Cloud.Roots, backups: URL, resolve: [String: CloudChoice] = [:]) async throws -> CloudSync {
+    /// Read-only snapshot. A confirmation applies only to the account and files the player saw.
+    public struct CloudPreview: Sendable, Equatable {
+        fileprivate let appID: UInt32
+        fileprivate let account: String
+        fileprivate let change: UInt64
+        fileprivate let files: [String: URL]
+        fileprivate let dates: [String: Date]
+        fileprivate let local: [String: String]
+        fileprivate let remote: [String: Cloud.Remote]
+        fileprivate let baseline: Cloud.Baseline?
+
+        public var phoneTime: Date? { dates.values.max() }
+        public var steamTime: Date? {
+            remote.values.map(\.time).max().map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        }
+        public var downloads: Int { remote.filter { local[$0.key] != $0.value.sha }.count }
+        public var uploads: Int { local.filter { remote[$0.key]?.sha != $0.value }.count }
+    }
+
+    public enum Transfer: Sendable {
+        case download(CloudPreview), upload(CloudPreview)
+    }
+
+    public func previewCloud(appID: UInt32, roots: Cloud.Roots) async throws -> CloudPreview {
         try checkNotSuspended()
         if case .signedIn = state {} else { await restoreIfPossible() }
         guard case .signedIn = state, let stored = try await backend.storedSession() else { throw SteamError.notLoggedOn }
@@ -824,7 +844,26 @@ public actor SteamService {
             if let url = roots.file(name), FileManager.default.fileExists(atPath: url.path) { files[name] = url }
         }
         var local: [String: String] = [:]
-        for (name, url) in files { if let d = try? Data(contentsOf: url) { local[name] = SHA1.hash([UInt8](d)).hex } }
+        var dates: [String: Date] = [:]
+        for (name, url) in files {
+            local[name] = SHA1.hash([UInt8](try Data(contentsOf: url))).hex
+            dates[name] = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        }
+        return CloudPreview(appID: appID, account: account, change: changes.currentChangeNumber,
+                            files: files, dates: dates, local: local, remote: remote, baseline: baseline)
+    }
+
+    private var syncingApps = Set<UInt32>()
+
+    /// A manual transfer never deletes destination-only saves or moves them in reverse.
+    public func syncCloud(appID: UInt32, roots: Cloud.Roots, backups: URL,
+                          resolve: [String: CloudChoice] = [:], transfer: Transfer? = nil) async throws -> CloudSync {
+        guard syncingApps.insert(appID).inserted else { throw SteamError.unsupported("Sync in progress") }
+        defer { syncingApps.remove(appID) }
+        let snapshot = try await previewCloud(appID: appID, roots: roots)
+        let account = snapshot.account, files = snapshot.files, remote = snapshot.remote
+        let baseline = snapshot.baseline, kept = loadCloud(appID)
+        var local = snapshot.local
         var plan = Cloud.plan(remote: remote, local: local, baseline: baseline)
         // A game's first sync does not upload a file Steam lacks: the player says.
         if baseline == nil { for name in local.keys where remote[name] == nil { plan[name] = .conflict } }
@@ -836,18 +875,43 @@ public actor SteamService {
             if choice == .steam, remote[name] == nil { plan[name] = nil; settled[name] = local[name]; continue }
             plan[name] = choice == .phone ? .upload : .download
         }
+        if let transfer {
+            let unresolved = plan.filter { $0.value == .conflict }
+            let expected: CloudPreview
+            switch transfer {
+            case .download(let before):
+                expected = before
+                plan = remote.mapValues { _ in Cloud.Action.download }.filter { remote[$0.key]?.sha != local[$0.key] }
+            case .upload(let before):
+                expected = before
+                plan = local.mapValues { _ in Cloud.Action.upload }.filter { remote[$0.key]?.sha != local[$0.key] }
+            }
+            guard expected == snapshot, resolve.isEmpty else {
+                throw SteamError.unsupported("Saves changed. Compare again.")
+            }
+            // Preserve unresolved conflicts on files absent from the chosen source.
+            for name in unresolved.keys where plan[name] == nil { plan[name] = .conflict }
+        }
         let backupDir = backups.appendingPathComponent("\(appID)/\(Cloud.Backups.folderName(for: now()))", isDirectory: true)
         func backup(_ name: String, _ data: Data) throws {
-            let url = backupDir.appendingPathComponent(name.replacingOccurrences(of: "%", with: "").replacingOccurrences(of: "/", with: "_"))
             try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
-            try data.write(to: url, options: .atomic)
+            let leaf = name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "%", with: "").suffix(48)
+            let url = backupDir.appendingPathComponent(UUID().uuidString + "-" + leaf)
+            try data.write(to: url, options: .withoutOverwriting)
         }
         var downloaded: [String] = [], uploaded: [String] = [], failed: [String: String] = [:]
         for name in plan.filter({ $0.value == .download }).keys.sorted() {
             do {
                 guard let url = files[name] ?? roots.file(name) else { throw SteamError.unsupported("no local root for \(name)") }
                 let data = try await backend.cloudDownload(appID: appID, name: name)
-                if let old = try? Data(contentsOf: url) { try backup(name, old) }
+                guard SHA1.hash(data).hex == remote[name]?.sha else { throw SteamError.unsupported("Steam save changed") }
+                try checkNotSuspended()
+                guard state.account?.accountTag == account, !signingOut else { throw SteamError.notLoggedOn }
+                if local[name] != nil || FileManager.default.fileExists(atPath: url.path) {
+                    let old = try Data(contentsOf: url)
+                    guard SHA1.hash([UInt8](old)).hex == local[name] else { throw SteamError.unsupported("Phone save changed") }
+                    try backup(name, old)
+                }
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try Data(data).write(to: url, options: .atomic)
                 if let t = remote[name]?.time {
@@ -862,15 +926,28 @@ public actor SteamService {
         var uploads: [(name: String, data: [UInt8], time: UInt64)] = []
         for name in plan.filter({ $0.value == .upload }).keys.sorted() {
             guard let url = files[name], let d = try? Data(contentsOf: url) else { failed[name] = "unreadable"; continue }
-            if remote[name] != nil, resolve[name] == .phone {
+            guard SHA1.hash([UInt8](d)).hex == local[name] else { failed[name] = "Phone save changed"; continue }
+            if let previous = remote[name] {
                 // Steam's copy loses to the phone's: keep it.
-                do { try backup(name, Data(try await backend.cloudDownload(appID: appID, name: name))) }
+                do {
+                    let old = try await backend.cloudDownload(appID: appID, name: name)
+                    guard SHA1.hash(old).hex == previous.sha else { throw SteamError.unsupported("Steam save changed") }
+                    try backup(name, Data(old))
+                }
                 catch { failed[name] = "Steam's copy could not be backed up: \(error)"; continue }
             }
             let mtime = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? now()
             uploads.append((name, [UInt8](d), UInt64(mtime.timeIntervalSince1970)))
         }
         if !uploads.isEmpty {
+            if case .some = transfer {
+                let check = try await backend.cloudChangelist(appID: appID)
+                guard check.currentChangeNumber == snapshot.change, check.remote == remote else {
+                    throw SteamError.unsupported("Steam saves changed. Compare again.")
+                }
+            }
+            try checkNotSuspended()
+            guard state.account?.accountTag == account, !signingOut else { throw SteamError.notLoggedOn }
             let committed = Set(try await backend.cloudUpload(appID: appID, files: uploads))
             for u in uploads { if committed.contains(u.name) { uploaded.append(u.name) } else { failed[u.name] = "not committed" } }
         }
@@ -881,6 +958,7 @@ public actor SteamService {
             if uploaded.contains(name) || downloaded.contains(name) || (r != nil && r == l) { next[name] = l }
         }
         for (name, sha) in settled { next[name] = sha }
+        for name in failed.keys where open.contains(name) { plan[name] = .conflict }
         let conflicts = plan.filter { $0.value == .conflict }.keys.sorted().map { name -> CloudConflict in
             let attrs = files[name].flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path) }
             return CloudConflict(name: name, phoneSize: (attrs?[.size] as? NSNumber)?.intValue, phoneTime: attrs?[.modificationDate] as? Date,
@@ -888,8 +966,11 @@ public actor SteamService {
                                  steamTime: remote[name].map { Date(timeIntervalSince1970: TimeInterval($0.time)) })
         }
         let at = now()
-        saveCloud(appID, CloudRecord(accountTag: account, baseline: Cloud.Baseline(changeNumber: changes.currentChangeNumber, files: next),
-                                     conflicts: conflicts, at: at))
+        guard state.account?.accountTag == account, !signingOut else { throw SteamError.notLoggedOn }
+        if failed.isEmpty || !uploaded.isEmpty || !downloaded.isEmpty {
+            saveCloud(appID, CloudRecord(accountTag: account, baseline: Cloud.Baseline(changeNumber: snapshot.change, files: next),
+                                         conflicts: conflicts, at: at))
+        }
         log.info("cloud", "app \(appID): \(remote.count) on Steam, \(local.count) on the phone; \(downloaded.count) down, "
                  + "\(uploaded.count) up, \(conflicts.count) conflict(s)" + (failed.isEmpty ? "" : ", \(failed.count) failed"))
         return CloudSync(downloaded: downloaded, uploaded: uploaded, conflicts: conflicts, failed: failed, at: at)

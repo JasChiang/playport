@@ -13,6 +13,29 @@
 import Foundation
 import SteamClientKit
 
+/// Language requested through the Steam API. A game may require separate language assets.
+public enum SteamLanguage: String, CaseIterable, Codable, Sendable {
+    case tchinese, schinese, japanese, english, koreana, french, german, spanish, latam, italian, brazilian, portuguese, russian
+
+    public var label: String {
+        switch self {
+        case .tchinese: "繁體中文"
+        case .schinese: "简体中文"
+        case .japanese: "日本語"
+        case .english: "English"
+        case .koreana: "한국어"
+        case .french: "Français"
+        case .german: "Deutsch"
+        case .spanish: "Español"
+        case .latam: "Español (Latinoamérica)"
+        case .italian: "Italiano"
+        case .brazilian: "Português (Brasil)"
+        case .portuguese: "Português"
+        case .russian: "Русский"
+        }
+    }
+}
+
 public struct LaunchSettings: Codable, Equatable, Sendable {
     /// A screen spec (LaunchPlan.validScreen): the resolution, `native` or rows (`720`), in the
     /// aspect ratio's shape; an old `WxH` or `4:3` is that size whatever the aspect ratio; nil inherits.
@@ -32,6 +55,7 @@ public struct LaunchSettings: Codable, Equatable, Sendable {
     /// every game's `.client` (decision 0153), and is the emulator only when
     /// neither sets one (SteamAPISwap).
     public var steamAPI: SteamAPISwap.Mode?
+    public var steamLanguage: SteamLanguage?
     /// Sync the game's saves with Steam Cloud (per game only); nil is on.
     public var cloudSync: Bool?
     /// FEX's memory ordering, each switch over the game's profile (per game
@@ -73,7 +97,7 @@ public struct LaunchSettings: Codable, Equatable, Sendable {
 
     public init(screen: String? = nil, aspect: String? = nil, frameLimit: Int? = nil, graphics: GraphicsBackend? = nil,
                 arguments: String = "", steamAPI: SteamAPISwap.Mode? = nil,
-                cloudSync: Bool? = nil, ordering: MemoryOrdering = MemoryOrdering(), maxInst: Int? = nil,
+                steamLanguage: SteamLanguage? = nil, cloudSync: Bool? = nil, ordering: MemoryOrdering = MemoryOrdering(), maxInst: Int? = nil,
                 x87Reduced: Bool? = nil, diskCache: Bool? = nil, runtime: String = "", graphicsOptions: String = "",
                 windowsServices: Bool? = nil, khronosVulkanLoader: Bool? = nil,
                 endLauncherAfterSignIn: Bool? = nil) {
@@ -83,6 +107,7 @@ public struct LaunchSettings: Codable, Equatable, Sendable {
         self.graphics = graphics
         self.arguments = arguments
         self.steamAPI = steamAPI
+        self.steamLanguage = steamLanguage
         self.cloudSync = cloudSync
         self.ordering = ordering
         self.maxInst = maxInst
@@ -105,6 +130,7 @@ public struct LaunchSettings: Codable, Equatable, Sendable {
         graphics = try c.decodeIfPresent(String.self, forKey: .graphics).flatMap(GraphicsBackend.init(rawValue:))
         arguments = try c.decodeIfPresent(String.self, forKey: .arguments) ?? ""
         steamAPI = try c.decodeIfPresent(String.self, forKey: .steamAPI).flatMap(SteamAPISwap.Mode.init(rawValue:))
+        steamLanguage = try c.decodeIfPresent(String.self, forKey: .steamLanguage).flatMap(SteamLanguage.init(rawValue:))
         cloudSync = try c.decodeIfPresent(Bool.self, forKey: .cloudSync)
         ordering = try c.decodeIfPresent(MemoryOrdering.self, forKey: .ordering) ?? MemoryOrdering()
         maxInst = try c.decodeIfPresent(Int.self, forKey: .maxInst)
@@ -120,7 +146,7 @@ public struct LaunchSettings: Codable, Equatable, Sendable {
     /// Whether a person set nothing; endLauncherAfterSignIn, which no person sets, does not count.
     public var isEmpty: Bool {
         screen == nil && aspect == nil && frameLimit == nil && graphics == nil
-            && arguments.trimmingCharacters(in: .whitespaces).isEmpty && steamAPI == nil && cloudSync == nil
+            && arguments.trimmingCharacters(in: .whitespaces).isEmpty && steamAPI == nil && steamLanguage == nil && cloudSync == nil
             && ordering.isEmpty && maxInst == nil && x87Reduced == nil && diskCache == nil
             && runtime.trimmingCharacters(in: .whitespaces).isEmpty
             && graphicsOptions.trimmingCharacters(in: .whitespaces).isEmpty && windowsServices == nil

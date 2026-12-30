@@ -133,7 +133,8 @@ extension LaunchSettings {
         func text(_ own: String, _ b: String) -> String { own.trimmingCharacters(in: .whitespaces).isEmpty ? b : own }
         return LaunchSettings(screen: screen ?? base.screen, aspect: aspect ?? base.aspect, frameLimit: frameLimit ?? base.frameLimit,
                               graphics: graphics ?? base.graphics, arguments: text(arguments, base.arguments),
-                              steamAPI: steamAPI ?? base.steamAPI, cloudSync: cloudSync ?? base.cloudSync,
+                              steamAPI: steamAPI ?? base.steamAPI, steamLanguage: steamLanguage ?? base.steamLanguage,
+                              cloudSync: cloudSync ?? base.cloudSync,
                               ordering: ordering.isEmpty ? base.ordering : ordering, maxInst: maxInst ?? base.maxInst,
                               x87Reduced: x87Reduced ?? base.x87Reduced, diskCache: diskCache ?? base.diskCache,
                               runtime: Self.keyItems(runtime, over: base.runtime),

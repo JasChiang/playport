@@ -73,3 +73,25 @@ If Xcode is not in `/Applications/Xcode.app`, set `DEVELOPER_DIR`, for example
 ## License
 
 GPL-3.0-or-later, like Playport. If you share a Duo IPA, share this source with it.
+
+## Steam options in a source build
+
+These controls require a Playport release built from this branch. Packaging the upstream
+IPA alone adds the Duo layout and leaves its original menus in place. On the configured
+x86-64 Linux builder, run `./pp build --variant release --unsigned` as described in
+[BUILDING.md](../docs/BUILDING.md). Use that IPA as the input to `duo/package.sh` on the Mac.
+
+- Under **Game options → Game language**, choose a Steam language per game. It applies
+  at the next launch. Games may use their own menu instead. If Steam lists a separate
+  Windows depot, **Update language files** offers a game update on the current branch.
+- Sign in to Steam in Playport. No Web API key is needed. For manual control, turn off
+  **Settings → Downloads → Sync saves with Steam Cloud** before signing in or opening a
+  game page. Otherwise the existing automatic sync can run before a comparison.
+- Open **Game options → Compare saves**. Each direction shows the latest file time
+  on its source and the number of files that differ or are missing at the destination.
+  Choose **Download from Steam** or **Upload to Steam** and confirm. This copies all
+  differences in that direction, even older versions. It leaves destination-only
+  files in place. A changed comparison requires another review.
+- Replaced files are kept for 30 days in the app’s `Documents/Cloud Backups` directory,
+  grouped by game and time. A failed backup stops that file from being replaced.
+  A batch can partially succeed. Compare again to see what remains.

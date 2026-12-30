@@ -1088,6 +1088,22 @@ private struct GameDetailPage: View {
                    style: .plain) { if job == nil { pickVersion(g) } }
         }
         if let app = t.appID {
+            steamLanguageRow(settings)
+            if let g, t.source == .installed, canDownload, job == nil,
+               let language = settings.wrappedValue.steamLanguage,
+               g.info.depots.depots.contains(where: { $0.isWindows && $0.language == language.rawValue }) {
+                PadRow(id: "opt:language-files", title: "Update language files", value: language.label,
+                       style: .plain, hint: "Review") {
+                    PadModal.shared.picker(title: "Update language files", context: name,
+                        note: "This updates the game on its current branch and may download large files.",
+                        options: [PadOption(id: "cancel", label: "Cancel"), PadOption(id: "update", label: "Update game")],
+                        selected: "cancel") { choice in
+                            if choice == "update", !launch.running, !model.manualCloudBusy {
+                                installs.install(app, name: t.name, branch: t.branch)
+                            }
+                        }
+                }
+            }
             let cloudOn = settings.wrappedValue.cloudSync ?? true
             let cloud = cloudStatus(t)
             if SteamAccountModel.cloudOn {
@@ -1099,6 +1115,7 @@ private struct GameDetailPage: View {
             } else {
                 PadRow(id: "opt:cloud", title: "Cloud saves", value: cloud.0, style: .plain, hint: "Settings") {}
             }
+            manualSaveRows(app)
             if cloudOn, SteamAccountModel.cloudOn, let c = model.cloud[app], !c.conflicts.isEmpty {
                 // One choice for the game's saves, as Play asks it (UI/CloudConflictView.swift).
                 PadRow(id: "opt:conflict", title: "Choose which save to keep",
@@ -1241,6 +1258,58 @@ private struct GameDetailPage: View {
         #else
         return e
         #endif
+    }
+
+    private func steamLanguageRow(_ settings: Binding<LaunchSettings>) -> some View {
+        let current = settings.wrappedValue.steamLanguage
+        return PadRow(id: "opt:steam-language", title: "Game language", value: current?.label ?? "Default",
+                      accessory: .chevron, changed: current != nil, style: .plain,
+                      reset: current == nil ? nil : { settings.wrappedValue.steamLanguage = nil }) {
+            PadModal.shared.picker(title: "Game language", context: name,
+                note: "Applies on next launch if the game uses Steam’s language. For separate packs, use Update language files when available.",
+                options: [PadOption(id: "default", label: "Default")] + SteamLanguage.allCases.map {
+                    PadOption(id: $0.rawValue, label: $0.label)
+                }, selected: current?.rawValue ?? "default") { id in
+                    settings.wrappedValue.steamLanguage = SteamLanguage(rawValue: id)
+                }
+        }
+    }
+
+    @ViewBuilder
+    private func manualSaveRows(_ app: UInt32) -> some View {
+        let busy = model.cloudSyncing.contains(app) || model.manualCloudBusy
+        let blocked = !signedIn || busy || launch.running || model.suspendedForLaunch || job != nil
+        let status = !signedIn ? "Sign in to Steam in Settings" : busy ? "Working…" :
+            blocked ? "Available when the game and downloads are idle" : model.transferNotes[app]
+        PadRow(id: "opt:compare", title: "Compare saves", subtitle: status, subtitleLines: 2,
+               style: .plain, hint: "Compare") {
+            guard !blocked else { return }
+            Task { await model.manualCloud(app) }
+        }
+        if !blocked, let preview = model.comparisons[app] {
+            transferRow(app, preview, download: true)
+            transferRow(app, preview, download: false)
+        }
+    }
+
+    private func transferRow(_ app: UInt32, _ preview: SteamService.CloudPreview, download: Bool) -> some View {
+        let count = download ? preview.downloads : preview.uploads
+        let action = download ? "Download from Steam" : "Upload to Steam"
+        let time = download ? preview.steamTime : preview.phoneTime
+        let side = download ? "Steam" : "This phone"
+        let stamp = time?.formatted(date: .abbreviated, time: .standard) ?? "No saves found"
+        return PadRow(id: download ? "opt:download" : "opt:upload", title: action,
+                      subtitle: side + " · " + stamp, value: "\(count) files", style: .plain, hint: "Review") {
+            guard count > 0 else { return }
+            let destination = download ? "this phone" : "Steam Cloud"
+            PadModal.shared.picker(title: action, context: name,
+                note: "Copy \(count) files to \(destination)? This can replace newer saves. Replaced copies are backed up on this phone for 30 days.",
+                options: [PadOption(id: "cancel", label: "Cancel"), PadOption(id: "copy", label: action)],
+                selected: "cancel") { choice in
+                    guard choice == "copy" else { return }
+                    Task { await model.manualCloud(app, transfer: download ? .download(preview) : .upload(preview)) }
+                }
+        }
     }
 
     private func cloudDetail(_ app: UInt32) -> String? {

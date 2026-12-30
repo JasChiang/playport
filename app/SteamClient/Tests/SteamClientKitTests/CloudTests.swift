@@ -192,8 +192,8 @@ final class CloudServiceTests: XCTestCase {
         XCTAssertEqual(fourth.downloaded, [saveName])
         XCTAssertEqual(text(save), "the PC again")
         let kept = TitleInstaller.regularFiles(under: backups)
-        XCTAssertEqual(kept.count, 1)
-        XCTAssertEqual(text(backups.appendingPathComponent(kept[0])), "played on the phone")
+        XCTAssertEqual(kept.count, 2)
+        XCTAssertEqual(Set(kept.compactMap { text(backups.appendingPathComponent($0)) }), ["from the PC", "played on the phone"])
     }
 
     /// Portal 2: its rule spells the root `gameinstall`, Steam lists `%GameInstall%`. Each save
@@ -367,5 +367,64 @@ final class CloudServiceTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("state/steam-cloud").path))
         _ = try await s.signOut()
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("state/steam-cloud").path))
+    }
+}
+
+extension CloudServiceTests {
+    func testManualDirectionAndBackups() async throws {
+        let b = FakeBackend(), s = try await service(b)
+        let other = saveName.replacingOccurrences(of: "user1", with: "user2")
+        try FileManager.default.createDirectory(at: save.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("phone".utf8).write(to: save)
+        try Data("only here".utf8).write(to: roots.file(other)!)
+        await b.set(cloud: [saveName: Array("steam".utf8)])
+        let p = try await s.previewCloud(appID: 367520, roots: roots)
+        XCTAssertEqual(p.downloads, 1)
+        XCTAssertEqual(p.uploads, 2)
+        XCTAssertNotNil(p.phoneTime)
+        XCTAssertEqual(p.steamTime, Date(timeIntervalSince1970: 1_700_000_000))
+        XCTAssertEqual(text(save), "phone")
+        let down = try await s.syncCloud(appID: 367520, roots: roots, backups: backups, transfer: .download(p))
+        XCTAssertEqual(down.downloaded, [saveName])
+        XCTAssertTrue(down.uploaded.isEmpty)
+        XCTAssertEqual(down.conflicts.map(\.name), [other])
+        let untouched = await b.cloudFile(other)
+        XCTAssertNil(untouched)
+        XCTAssertEqual(text(roots.file(other)!), "only here")
+        XCTAssertEqual(text(save), "steam")
+        try Data("latest".utf8).write(to: save)
+        await b.set(cloud: [saveName: Array("steam".utf8), "extra": [42]])
+        let q = try await s.previewCloud(appID: 367520, roots: roots)
+        let up = try await s.syncCloud(appID: 367520, roots: roots, backups: backups, transfer: .upload(q))
+        XCTAssertEqual(Set(up.uploaded), [saveName, other])
+        XCTAssertTrue(up.downloaded.isEmpty)
+        let new = await b.cloudFile(saveName)
+        XCTAssertEqual(new, Array("latest".utf8))
+        XCTAssertNil(text(roots.file("extra")!))
+        XCTAssertEqual(Set(TitleInstaller.regularFiles(under: backups).compactMap { text(backups.appendingPathComponent($0)) }), ["phone", "steam"])
+    }
+
+    func testStalePreviewAndBackupFailure() async throws {
+        let b = FakeBackend(), s = try await service(b)
+        await b.set(cloud: [saveName: [1]])
+        let p = try await s.previewCloud(appID: 367520, roots: roots)
+        await b.set(cloud: [saveName: [2]])
+        do {
+            _ = try await s.syncCloud(appID: 367520, roots: roots, backups: backups, transfer: .download(p))
+            XCTFail("stale preview accepted")
+        } catch SteamError.unsupported { }
+        XCTAssertNil(text(save))
+        try FileManager.default.createDirectory(at: save.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("local".utf8).write(to: save)
+        try Data().write(to: backups)
+        let q = try await s.previewCloud(appID: 367520, roots: roots)
+        for transfer in [SteamService.Transfer.download(q), .upload(q)] {
+            let r = try await s.syncCloud(appID: 367520, roots: roots, backups: backups, transfer: transfer)
+            XCTAssertNotNil(r.failed[saveName])
+            XCTAssertTrue(r.downloaded.isEmpty && r.uploaded.isEmpty)
+        }
+        let untouched = await b.cloudFile(saveName)
+        XCTAssertEqual(untouched, [2])
+        XCTAssertEqual(text(save), "local")
     }
 }

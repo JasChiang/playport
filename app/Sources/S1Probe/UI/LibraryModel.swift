@@ -289,7 +289,7 @@ final class LibraryModel: ObservableObject {
     @discardableResult
     func play(_ id: String, epicOffline: Bool = false, continuing: Bool = false,
               battleNetUpdate: BattleNetPlay.Update? = nil) async throws -> Bool {
-        guard catalog.title(id: id)?.canPlay == true, !TitleLaunch.shared.running, !TitleLaunch.shared.spent else { return false }
+        guard SteamAccountModel.current?.manualCloudBusy != true, catalog.title(id: id)?.canPlay == true, !TitleLaunch.shared.running, !TitleLaunch.shared.spent else { return false }
         // A Battle.net copy (PLA-514, decisions 0175 and 0177): the ban-risk notice before its first Play,
         // which goes on once accepted; declined, nothing starts. Then the update check (PLA-521), not while
         // a download of the copy is queued; while it runs the Play button says so and a second Play does not
@@ -353,7 +353,7 @@ final class LibraryModel: ObservableObject {
         }
         // Setup may outlive navigation or a catalogue refresh: validate again
         // and build the launch from current settings only after sheet dismissal.
-        guard let t = catalog.title(id: id), t.canPlay, !verifying.contains(id), !removing.contains(id),
+        guard SteamAccountModel.current?.manualCloudBusy != true, let t = catalog.title(id: id), t.canPlay, !verifying.contains(id), !removing.contains(id),
               !TitleLaunch.shared.running, !TitleLaunch.shared.spent,
               SteamAccountModel.current?.installs.jobs[t.key] == nil else { return false }
         var plan = try t.launchPlan(cohort: Self.cohort)
@@ -415,10 +415,15 @@ final class LibraryModel: ObservableObject {
             tickets = session.broker
             if case .notOwned = session { owned = false }
         }
+        let language = LaunchSettingsStore.shared.settings(for: t.id).steamLanguage
         let steamAPI = t.appID.map { app in
             LaunchCoordinator.SteamAPI(appID: app, root: Self.paths.games.appendingPathComponent(t.installDir, isDirectory: true),
                                        mode: settings.steamAPI,
-                                       settings: { await service?.emulatorSettings(appID: app) ?? .init(appID: app) },
+                                       settings: {
+                                           var options = await service?.emulatorSettings(appID: app) ?? .init(appID: app)
+                                           if let language { options.language = language.rawValue }
+                                           return options
+                                       },
                                        ticket: ticket, tickets: tickets, owned: owned,
                                        dlcLeftOut: TitleInstaller(layout: Self.paths.layout, session: nil, log: SteamUILog.logger)
                                            .loadReceipt(app)?.dlcLeftOut ?? [])

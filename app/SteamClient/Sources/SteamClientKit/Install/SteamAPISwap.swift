@@ -62,7 +62,7 @@ public enum SteamAPISwap {
         public var appID: UInt32
         public var personaName: String?
         public var steamID: UInt64?
-        /// A Steam API language code; the depots installed are English (DepotSelection).
+        /// The Steam API language code requested for this game.
         public var language: String
         public var dlc: [SteamGameProfile.DLC]
         /// More steam_settings files by name: the game's achievements and stats schema (EmulatorStats).

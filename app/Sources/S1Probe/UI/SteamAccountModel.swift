@@ -42,6 +42,9 @@ final class SteamAccountModel: ObservableObject {
     @Published private(set) var userStats: [UInt32: SteamService.StatsSync] = [:]
     @Published private(set) var statsSyncing: Set<UInt32> = []
     @Published private(set) var statsErrors: [UInt32: String] = [:]
+    @Published private(set) var comparisons: [UInt32: SteamService.CloudPreview] = [:]
+    @Published private(set) var transferNotes: [UInt32: String] = [:]
+    @Published private(set) var manualCloudBusy = false
     /// Each game's last Steam Cloud sync (syncCloud).
     @Published private(set) var cloud: [UInt32: SteamService.CloudSync] = [:]
     @Published private(set) var cloudSyncing: Set<UInt32> = []
@@ -164,6 +167,8 @@ final class SteamAccountModel: ObservableObject {
         guard Self.cloudOn, case .signedIn = state, !suspendedForLaunch, !cloudSyncing.contains(appID),
               let t = LibraryModel.shared.catalog.titles.first(where: { $0.appID == appID }),
               LaunchSettingsStore.shared.binding(for: t.id).wrappedValue.cloudSync ?? true else { return }
+        comparisons[appID] = nil
+        transferNotes[appID] = nil
         cloudSyncing.insert(appID)
         defer { cloudSyncing.remove(appID) }
         do {
@@ -173,6 +178,37 @@ final class SteamAccountModel: ObservableObject {
         } catch {
             cloudErrors[appID] = InstallCopy.reason(error)
             SteamUILog.logger.warn("cloud", "app \(appID): not synced: \(error)")
+        }
+    }
+
+    /// Explicit comparisons and one-way copies also work when automatic sync is disabled.
+    func manualCloud(_ app: UInt32, transfer: SteamService.Transfer? = nil) async {
+        guard case .signedIn(let user) = state, !signingOut, !suspendedForLaunch,
+              !manualCloudBusy, !cloudSyncing.contains(app), !TitleLaunch.shared.running,
+              let title = LibraryModel.shared.catalog.titles.first(where: { $0.appID == app }),
+              installs.jobs[title.key] == nil else { return }
+        manualCloudBusy = true
+        cloudSyncing.insert(app)
+        defer { manualCloudBusy = false; cloudSyncing.remove(app) }
+        comparisons[app] = nil
+        transferNotes[app] = nil
+        let roots = LibraryModel.cloudRoots(appID: app, installDir: title.installDir)
+        do {
+            if let transfer {
+                let result = try await service.syncCloud(appID: app, roots: roots,
+                                                         backups: LibraryModel.cloudBackups, transfer: transfer)
+                guard state.account?.accountTag == user.accountTag else { return }
+                cloud[app] = result
+                cloudErrors[app] = nil
+                let count = result.downloaded.count + result.uploaded.count
+                transferNotes[app] = "Copied: \(count) · Failed: \(result.failed.count)"
+            } else {
+                let preview = try await service.previewCloud(appID: app, roots: roots)
+                guard state.account?.accountTag == user.accountTag else { return }
+                comparisons[app] = preview
+            }
+        } catch {
+            transferNotes[app] = InstallCopy.reason(error)
         }
     }
 
@@ -207,6 +243,10 @@ final class SteamAccountModel: ObservableObject {
         Task {
             for await s in await service.observe() {
                 let wasSignedIn = state.account != nil
+                if state.account?.accountTag != s.account?.accountTag {
+                    comparisons.removeAll()
+                    transferNotes.removeAll()
+                }
                 state = s
                 // The download queue runs while Steam is signed in (SteamInstalls): at every
                 // start of the app that is once the stored session is restored.
