@@ -816,6 +816,19 @@ private struct GameDetailPage: View {
         } else if xboxTitle != nil {
             rows += xboxFacts
         }
+        if let catalogue = DuoRatings.bundled,
+           let report = catalogue.match(steamID: appID, name: g?.info.name ?? name),
+           let result = report.bestMatch(device: UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") {
+            let device = result.device == "unknown" ? "" : result.device + " · "
+            rows.append(("Madeira", device + result.label, nil))
+            links["Madeira"] = FactLink(id: "game:madeira", hint: "Test results", enabled: true) {
+                let details = report.results.map { $0.line }.joined(separator: "\n")
+                PadModal.shared.picker(title: "Madeira tests", context: report.title,
+                    note: details + "\n\nSnapshot " + catalogue.date
+                        + ". Recorded on Madeira. Playport and other devices may perform differently.",
+                    options: [PadOption(id: "close", label: "Close")], selected: "close") { _ in }
+            }
+        }
         return VStack(spacing: 0) {
             ForEach(rows.indices, id: \.self) { i in
                 factRow(rows[i], link: links[rows[i].0], last: i == rows.count - 1)

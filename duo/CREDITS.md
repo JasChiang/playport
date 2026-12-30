@@ -21,3 +21,10 @@ Legacy takes 40 FPS, and GTA V Enhanced, Horizon Forbidden West and Ratchet &
 Clank Rift Apart take 30 FPS. Per-game edits take priority. These are selected
 display settings, not a claim of playability. The fork does not import arbitrary
 environment settings or change the address space layout from a ratings file.
+
+The offline ratings snapshot derives from the
+[Madeira run-status data](https://github.com/willfaust/Madeira/blob/bbe835dea74c158cd93e5fa5f418316b9aedee0a/app/Madeira/run-status.json)
+generated on 2026-12-28. Thanks to the Madeira test team and reporting players.
+Run `python3 duo/import_ratings.py` to regenerate the bundled observations from
+that revision. The importer keeps one result per device category, with numeric
+FPS and elapsed time where reported. It omits logs and free-form report text.

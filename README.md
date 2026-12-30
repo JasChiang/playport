@@ -1,3 +1,29 @@
+# Playport for iPhone Duo · Personal fork
+
+這是 JasChiang 自用的 iPhone Duo 版本，源自 [Playport](https://github.com/playportdev/playport)。
+感謝 Playport 團隊、[Will Faust 與 Madeira 貢獻者](https://github.com/willfaust/Madeira)，
+以及 Wine、FEX、DXMT 和遊戲測試社群。詳見[作者與移植來源](duo/CREDITS.md)。
+
+This is JasChiang’s unofficial personal fork of **[Playport](https://github.com/playportdev/playport)**.
+The Playport team built the application on **[Madeira](https://github.com/willfaust/Madeira)**
+by Will Faust and contributors. They maintain their own projects independently of this fork.
+Thank you to the authors, testers and maintainers listed in [Credits and sources](duo/CREDITS.md).
+
+| What changes here | Which build includes it |
+| --- | --- |
+| Inner and cover screens, hinge clearance, rotation and touch control placement | [Duo layout package](duo/README.md) or a full source build with DuoHinge |
+| Per-game Steam language, reviewed save transfers with backups, narrow menus and touch coordinate fixes | Full source build |
+| Offline Madeira test reports, selected display defaults, movie and audio fixes, and a targeted DXMT workaround | Full source build |
+
+**Build status** — The new full build is experimental and awaits device testing.
+The download links in the upstream documentation below point to upstream releases.
+Those releases do not include this fork’s changes. See [Duo build and usage notes](duo/README.md)
+before installing. Keep your existing app identifier and data container.
+
+---
+
+## Original Playport documentation
+
 <div align="center">
 
 <img src="site/logo.svg" width="128" alt="Playport">
@@ -18,13 +44,6 @@
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?style=flat-square&logo=swift&logoColor=white&labelColor=151A21)](app/Package.swift)
 
 </div>
-
-> [!NOTE]
-> **This fork adds an iPhone Duo layout.** On the Duo's inner and cover screens, held
-> upright or sideways, the game and the touch controls are laid out for the screen in use,
-> live as you fold, open, close or turn the phone. It is applied to the official Playport
-> IPA, no rebuild needed: see [**duo/README.md**](duo/README.md). Everything else in this
-> repository is upstream [Playport](https://github.com/playportdev/playport).
 
 Playport runs Windows games, 64-bit and 32-bit, on a stock, non-jailbroken
 iPhone. Install a game from Steam, GOG, Epic Games or Battle.net, or bring your

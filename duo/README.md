@@ -96,3 +96,12 @@ x86-64 Linux builder, run `./pp build --variant release --unsigned` as described
 - Replaced files are kept for 30 days in the app’s `Documents/Cloud Backups` directory,
   grouped by game and time. A failed backup stops that file from being replaced.
   A batch can partially succeed. Compare again to see what remains.
+
+## Madeira reports in a source build
+
+Select **Madeira** in a game's details card to read earlier test outcomes,
+device category, version and any recorded frame rate and duration. The
+snapshot is offline. A short capture may only show the menu. The results
+describe Madeira on the listed device and do not predict performance here.
+A missing row means there was no unambiguous match. Steam IDs take priority.
+See [Credits and sources](CREDITS.md) for the dataset and the display defaults.
