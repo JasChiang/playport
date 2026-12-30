@@ -43,6 +43,19 @@ public struct SteamAppInfo: Sendable, Codable, Equatable {
     /// Steam lists none, or the record was cached before this was read.
     public var controllerSupport: String? = nil
 
+    /// nil also decodes pre-language snapshots. Do not apply a global preference
+    /// to unknown titles, as that could request an unsupported pack.
+    public var supportedLanguages: [String]? = nil
+
+    public var windowsLanguagePacks: [DepotInfo] {
+        depots.depots.filter { $0.isWindows && $0.language != nil && $0.dlcAppID == nil
+            && !$0.lowViolence && $0.depotFromApp == nil }
+    }
+
+    public var gameLanguages: Set<String> {
+        Set(supportedLanguages ?? []).union(windowsLanguagePacks.compactMap { $0.language })
+    }
+
     public var isGame: Bool { type.caseInsensitiveCompare("game") == .orderedSame }
     /// A game or a demo (`type: Demo`, its own app ID with a free licence): what the Library lists (PLA-19).
     public var isPlayable: Bool { isGame || type.caseInsensitiveCompare("demo") == .orderedSame }
@@ -102,6 +115,14 @@ public struct SteamAppInfo: Sendable, Codable, Equatable {
                       capsule2x: english(full?.path("library_capsule", "image2x")),
                       hero: english(full?.path("library_hero", "image")),
                       header: english(common?["header_image"]))
+        var languages = Set<String>()
+        for field in ["supported_languages", "languages"] {
+            for item in common?[field]?.children ?? [] {
+                let flag = (item["supported"]?.value ?? item.value)?.lowercased()
+                if flag == "true" || flag == "1" { languages.insert(item.name.lowercased()) }
+            }
+            if !languages.isEmpty { break }
+        }
         return SteamAppInfo(
             appID: appID, name: common?["name"]?.value ?? "App \(appID)", type: common?["type"]?.value ?? "?",
             developer: association("developer") ?? app.path("extended", "developer")?.value,
@@ -109,7 +130,8 @@ public struct SteamAppInfo: Sendable, Codable, Equatable {
             osList: list(common?["oslist"]?.value), osArch: nonEmpty(common?["osarch"]?.value),
             installDir: nonEmpty(config?["installdir"]?.value), launch: launch,
             depots: try Library.parseDepots(appID: appID, app), art: art,
-            controllerSupport: nonEmpty(common?["controller_support"]?.value)?.lowercased())
+            controllerSupport: nonEmpty(common?["controller_support"]?.value)?.lowercased(),
+            supportedLanguages: languages.isEmpty ? nil : languages.sorted())
     }
 }
 

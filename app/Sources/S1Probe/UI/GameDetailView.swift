@@ -92,6 +92,7 @@ private struct GameDetailPage: View {
     @State private var playError: String?
     @State private var controllers = GCController.controllers().count
     @State private var stageOnDisk = false
+    @State private var installedDepots: Set<UInt32> = []
     /// The version picker's choice; nil until the player picks one.
     @State private var pickedBranch: String?
     /// Which steam_api the game's folder holds now (SteamAPISwap), read off the main thread.
@@ -264,6 +265,15 @@ private struct GameDetailPage: View {
         }
         .animation(.easeOut(duration: 0.15), value: panel)
         .task(id: job?.phase) { stageOnDisk = appID.map(installs.hasStageOnDisk) ?? false }
+        .task(id: "\(appID ?? 0)-\(job == nil)") {
+            installedDepots = []
+            guard let id = appID, job == nil else { return }
+            let installer = TitleInstaller(layout: LibraryModel.paths.layout, session: nil, log: SteamUILog.logger)
+            let ids = await Task.detached(priority: .utility) {
+                Set(installer.loadReceipt(id)?.depots.map(\.depotID) ?? [])
+            }.value
+            if !Task.isCancelled { installedDepots = ids }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in
             controllers = GCController.controllers().count
         }
@@ -1101,10 +1111,19 @@ private struct GameDetailPage: View {
                    style: .plain) { if job == nil { pickVersion(g) } }
         }
         if let app = t.appID {
-            steamLanguageRow(settings)
-            if let g, t.source == .installed, canDownload, job == nil,
-               let language = settings.wrappedValue.steamLanguage,
-               g.info.depots.depots.contains(where: { $0.isWindows && $0.language == language.rawValue }) {
+            let supported = g?.info.gameLanguages ?? []
+            let preferred = SteamLanguage.requested(game: nil, global: launchSettings.global.steamLanguage, supported: supported)
+            steamLanguageRow(settings, supported: supported, preferred: preferred)
+            let packs = g?.info.windowsLanguagePacks ?? []
+            let installed = Set(packs.filter { installedDepots.contains($0.depotID) }.compactMap { $0.language })
+            if !installed.isEmpty {
+                PadRow(id: "opt:installed-languages", title: "Installed language packs",
+                       value: installed.sorted().map { SteamLanguage(rawValue: $0)?.label ?? $0 }.joined(separator: ", "),
+                       style: .plain, hint: "") {}
+            }
+            if t.source == .installed, canDownload, job == nil,
+               let language = settings.wrappedValue.steamLanguage ?? preferred,
+               packs.contains(where: { $0.language == language.rawValue && !installedDepots.contains($0.depotID) }) {
                 PadRow(id: "opt:language-files", title: "Update language files", value: language.label,
                        style: .plain, hint: "Review") {
                     PadModal.shared.picker(title: "Update language files", context: name,
@@ -1273,14 +1292,15 @@ private struct GameDetailPage: View {
         #endif
     }
 
-    private func steamLanguageRow(_ settings: Binding<LaunchSettings>) -> some View {
+    private func steamLanguageRow(_ settings: Binding<LaunchSettings>, supported: Set<String>, preferred: SteamLanguage?) -> some View {
         let current = settings.wrappedValue.steamLanguage
-        return PadRow(id: "opt:steam-language", title: "Game language", value: current?.label ?? "Default",
+        let fallback = preferred.map { "Default · " + $0.label } ?? "Default"
+        return PadRow(id: "opt:steam-language", title: "Game language", value: current?.label ?? fallback,
                       accessory: .chevron, changed: current != nil, style: .plain,
                       reset: current == nil ? nil : { settings.wrappedValue.steamLanguage = nil }) {
             PadModal.shared.picker(title: "Game language", context: name,
                 note: "Applies on next launch if the game uses Steam’s language. For separate packs, use Update language files when available.",
-                options: [PadOption(id: "default", label: "Default")] + SteamLanguage.allCases.map {
+                options: [PadOption(id: "default", label: fallback)] + SteamLanguage.choices(supported: supported, current: current).map {
                     PadOption(id: $0.rawValue, label: $0.label)
                 }, selected: current?.rawValue ?? "default") { id in
                     settings.wrappedValue.steamLanguage = SteamLanguage(rawValue: id)

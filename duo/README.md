@@ -105,3 +105,18 @@ snapshot is offline. A short capture may only show the menu. The results
 describe Madeira on the listed device and do not predict performance here.
 A missing row means there was no unambiguous match. Steam IDs take priority.
 See [Credits and sources](CREDITS.md) for the dataset and the display defaults.
+
+## Steam language preferences
+
+**Settings → Downloads → Steam game language** sets a preference for games
+that Steam lists as supporting it. Refresh the Steam library after upgrading
+to populate language metadata. **Game options → Game language** overrides
+the global preference. Older records without support data still allow a
+manual choice. The launch language is a request to the game, which may use
+its own settings instead.
+
+**Installed language packs** shows separate Windows language depots listed
+in the local install receipt. Games with all languages in one depot may have
+no such row. Changing a language alone does not start a download. Review
+**Update language files** when the desired pack is missing. This feature
+does not change Wine's system locale or install fonts.

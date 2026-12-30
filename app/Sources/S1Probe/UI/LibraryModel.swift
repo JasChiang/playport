@@ -415,7 +415,10 @@ final class LibraryModel: ObservableObject {
             tickets = session.broker
             if case .notOwned = session { owned = false }
         }
-        let language = LaunchSettingsStore.shared.settings(for: t.id).steamLanguage
+        let preferences = LaunchSettingsStore.shared
+        let language = SteamLanguage.requested(game: preferences.settings(for: t.id).steamLanguage,
+            global: preferences.global.steamLanguage,
+            supported: SteamAccountModel.current?.games.first(where: { $0.id == t.appID })?.info.gameLanguages ?? [])
         let steamAPI = t.appID.map { app in
             LaunchCoordinator.SteamAPI(appID: app, root: Self.paths.games.appendingPathComponent(t.installDir, isDirectory: true),
                                        mode: settings.steamAPI,

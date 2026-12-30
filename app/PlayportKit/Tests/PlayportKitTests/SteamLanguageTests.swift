@@ -15,3 +15,14 @@ final class SteamLanguageTests: XCTestCase {
         }
     }
 }
+
+extension SteamLanguageTests {
+    func testPerGameWinsAndUnknownTitlesDoNotTakeGlobal() {
+        let languages: Set<String> = ["tchinese", "japanese"]
+        XCTAssertEqual(SteamLanguage.requested(game: .japanese, global: .tchinese, supported: languages), .japanese)
+        XCTAssertEqual(SteamLanguage.requested(game: nil, global: .tchinese, supported: languages), .tchinese)
+        XCTAssertNil(SteamLanguage.requested(game: nil, global: .tchinese, supported: []))
+        XCTAssertNil(SteamLanguage.requested(game: nil, global: .english, supported: languages))
+        XCTAssertEqual(SteamLanguage.choices(supported: languages, current: .english), [.tchinese, .japanese, .english])
+    }
+}

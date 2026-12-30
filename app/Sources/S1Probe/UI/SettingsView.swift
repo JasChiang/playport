@@ -375,6 +375,7 @@ private struct GraphicsSettings: View {
 // MARK: Downloads
 
 private struct DownloadSettings: View {
+    @ObservedObject private var launch = LaunchSettingsStore.shared
     @AppStorage(DownloadPreferences.autoUpdateKey) private var autoUpdate = true
     @AppStorage(DownloadPreferences.cellularKey) private var cellular = false
     @AppStorage(DownloadPreferences.dimKey) private var dim = true
@@ -389,6 +390,17 @@ private struct DownloadSettings: View {
                           subtitle: "Wi-Fi only when off · " + network.summary, on: $cellular)
         SettingsSwitchRow(id: "dim", title: "Dim the screen while downloading",
                           subtitle: "After a minute without input", on: $dim)
+        PadRow(id: "set:steamLanguage", title: "Steam game language",
+               subtitle: "For supported games without a language override",
+               value: launch.global.steamLanguage?.label ?? "Default", accessory: .chevron, hint: "Choose") {
+            PadModal.shared.picker(title: "Steam game language",
+                note: "Refresh the Steam library to detect supported languages. Existing games may need a language pack.",
+                options: [PadOption(id: "", label: "Default")] + SteamLanguage.allCases.map {
+                    PadOption(id: $0.rawValue, label: $0.label)
+                }, selected: launch.global.steamLanguage?.rawValue ?? "") {
+                    launch.global.steamLanguage = SteamLanguage(rawValue: $0)
+                }
+        }
         SettingsSwitchRow(id: "steamCloud", title: "Sync saves with Steam Cloud",
                           subtitle: "For every game that supports it", on: $steamCloud)
         SettingsNote(text: "A game's saves come from Steam Cloud when its page opens, and go back after a play. "

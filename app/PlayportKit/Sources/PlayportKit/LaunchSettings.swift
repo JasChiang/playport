@@ -17,6 +17,16 @@ import SteamClientKit
 public enum SteamLanguage: String, CaseIterable, Codable, Sendable {
     case tchinese, schinese, japanese, english, koreana, french, german, spanish, latam, italian, brazilian, portuguese, russian
 
+    public static func requested(game: Self?, global: Self?, supported: Set<String>) -> Self? {
+        if let game { return game }
+        guard let global, supported.contains(global.rawValue) else { return nil }
+        return global
+    }
+
+    public static func choices(supported: Set<String>, current: Self?) -> [Self] {
+        allCases.filter { supported.isEmpty || supported.contains($0.rawValue) || $0 == current }
+    }
+
     public var label: String {
         switch self {
         case .tchinese: "繁體中文"

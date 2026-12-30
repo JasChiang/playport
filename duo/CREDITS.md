@@ -28,3 +28,8 @@ generated on 2026-12-28. Thanks to the Madeira test team and reporting players.
 Run `python3 duo/import_ratings.py` to regenerate the bundled observations from
 that revision. The importer keeps one result per device category, with numeric
 FPS and elapsed time where reported. It omits logs and free-form report text.
+
+The Steam preference and pack UI draws on [Madeira's Steam game language
+picker](https://github.com/willfaust/Madeira/blob/v0.3.31/app/Madeira/SteamGames.swift#L1204-L1244)
+and [Steam metadata handling](https://github.com/willfaust/Madeira/blob/v0.3.31/app/Madeira/SwiftSteam/Library/SteamAppInfo.swift).
+The Duo implementation uses Playport's settings store, receipts and download queue.

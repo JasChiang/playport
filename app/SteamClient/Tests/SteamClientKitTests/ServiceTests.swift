@@ -970,3 +970,17 @@ final class Counter: @unchecked Sendable {
     func add(_ s: String) { lock.withLock { v.append(s) } }
     var values: [String] { lock.withLock { v } }
 }
+
+extension LibraryServiceTests {
+    func testSupportedLanguagesAndLegacyMetadata() throws {
+        var record = Self.record(10, name: "Test")
+        let common = try XCTUnwrap(record.children.firstIndex { $0.name == "common" })
+        record.children[common].children.append(KeyValue(name: "languages", children: [.init(name: "english", value: "1")]))
+        XCTAssertEqual(try SteamAppInfo.parse(appID: 10, record).gameLanguages, ["english"])
+        record.children[common].children.append(KeyValue(name: "supported_languages", children: [
+            .init(name: "TChinese", children: [.init(name: "supported", value: "true")]),
+            .init(name: "german", children: [.init(name: "supported", value: "0")])
+        ]))
+        XCTAssertEqual(try SteamAppInfo.parse(appID: 10, record).gameLanguages, ["tchinese"])
+    }
+}

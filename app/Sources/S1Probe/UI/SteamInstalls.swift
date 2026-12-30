@@ -43,10 +43,12 @@ final class SteamInstalls: DownloadDriver {
         }
         switch job.kind {
         case .install, .update:
-            let language = LaunchSettingsStore.shared.settings(for: "app-\(appID)").steamLanguage
+            let info = SteamAccountModel.current?.games.first(where: { $0.id == appID })?.info
+            let settings = LaunchSettingsStore.shared
+            let language = SteamLanguage.requested(game: settings.settings(for: "app-\(appID)").steamLanguage,
+                global: settings.global.steamLanguage, supported: info?.gameLanguages ?? [])
             var selection = DepotSelection.Options()
-            if let language, SteamAccountModel.current?.games.first(where: { $0.id == appID })?.info.depots.depots
-                .contains(where: { $0.isWindows && $0.language == language.rawValue }) == true {
+            if let language, info?.windowsLanguagePacks.contains(where: { $0.language == language.rawValue }) == true {
                 selection.language = language.rawValue
             }
             let request = TitleInstaller.Request(appID: appID, selection: selection, branch: job.branch, engine: engine)
